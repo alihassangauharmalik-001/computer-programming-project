@@ -1,0 +1,748 @@
+
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <cctype>
+#include <cstdlib>
+
+using namespace std;
+
+const int CATS = 4;
+const int STATS = 3;
+const int STAFF = 4;
+const int MAX_CAP = 1000;
+
+const string CATEGORY[CATS] = {
+    "Incident", "Maintenance", "Equipment Fault", "Emergency"
+};
+
+const string STATUS[STATS] = {
+    "Open", "In Progress", "Closed"
+};
+
+const string STAFF_NAME[STAFF] = {
+    "Ali (Security)",
+    "Sara (Medical)",
+    "Bilal (Electrician)",
+    "Hina (IT Support)"
+};
+
+const string DATA_FILE = "requests.txt";
+
+// ---------- Structures ----------
+
+struct Person {
+    string name;
+    string contact;
+};
+
+struct Request {
+    int id;
+    int category;
+    int priority;
+    int status;
+    int staff;
+
+    string location;
+    string description;
+
+    Person requester;
+};
+
+// ---------- Input Validation ----------
+
+string readText(const string& prompt) {
+    string s;
+
+    while (true) {
+        cout << prompt;
+
+        if (!getline(cin, s))
+            exit(0);
+
+        for (size_t i = 0; i < s.length(); i++) {
+            if (s[i] == '|')
+                s[i] = '/';
+        }
+
+        if (s.find_first_not_of(" \t\r\n") != string::npos)
+            return s;
+
+        cout << "This field cannot be empty." << endl;
+    }
+}
+
+int readInt(const string& prompt, int low, int high) {
+    int value;
+    char extra;
+
+    while (true) {
+        string input = readText(prompt);
+        stringstream ss(input);
+
+        if ((ss >> value) && !(ss >> extra) &&
+            value >= low && value <= high) {
+            return value;
+        }
+
+        cout << "Enter a valid whole number from "
+            << low << " to " << high << ".\n";
+    }
+}
+
+// ---------- Helper Functions ----------
+
+string priorityName(int p) {
+    if (p == 3)
+        return "High";
+
+    if (p == 2)
+        return "Medium";
+
+    return "Low";
+}
+
+string lower(string s) {
+    for (size_t i = 0; i < s.length(); i++) {
+        s[i] = static_cast<char>(
+            tolower(static_cast<unsigned char>(s[i]))
+            );
+    }
+
+    return s;
+}
+
+// ---------- Menu ----------
+
+void showMenu() {
+    cout << "===== SMART CAMPUS SYSTEM =====" << endl;
+
+    cout << "1. Add Request\n";
+    cout << "2. Display All Requests" << endl;
+    cout << "3. Search Request" << endl;
+    cout << "4. Update Request" << endl;
+    cout << "5. Assign Staff" << endl;
+    cout << "6. Close Request" << endl;
+    cout << "7. Summary Report" << endl;
+    cout << "0. Save and Exit" << endl;
+}
+
+int readChoice() {
+    return readInt("Enter your choice: ", 0, 7);
+}
+
+// ---------- Display Function ----------
+
+void display(const Request& r) {
+
+    
+
+    cout << "Request ID : " << r.id << endl;
+
+    cout << "Category   : "
+        << CATEGORY[r.category] << endl;
+
+    cout << "Priority   : "
+        << priorityName(r.priority) << endl;
+
+    cout << "Status     : "
+        << STATUS[r.status] << endl;
+
+    cout << "Location   : "
+        << r.location << endl;
+
+    cout << "Problem    : "
+        << r.description << endl;
+
+    cout << "Requester  : "
+        << r.requester.name << endl;
+
+    cout << "Contact    : "
+        << r.requester.contact << endl;
+
+    cout << "Staff      : ";
+
+    if (r.staff == -1)
+        cout << "Not Assigned" << endl;
+    else
+        cout << STAFF_NAME[r.staff] << endl;
+
+    cout << "-----------------------------" << endl;
+}
+
+// ---------- Overloaded Search ----------
+
+int search(const Request* list, int count, int id) {
+
+    for (int i = 0; i < count; i++) {
+
+        if (list[i].id == id)
+            return i;
+    }
+
+    return -1;
+}
+
+void search(const Request* list, int count,
+    const string& word) {
+
+    int found = 0;
+
+    string key = lower(word);
+
+    for (int i = 0; i < count; i++) {
+
+        string text = lower(
+            list[i].requester.name + " " +
+            list[i].location + " " +
+            list[i].description
+        );
+
+        if (text.find(key) != string::npos) {
+
+            display(list[i]);
+            found++;
+        }
+    }
+
+    if (found == 0)
+        cout << "No matching record found." << endl;
+}
+
+// ---------- Recursion ----------
+
+int countStatus(const Request* list, int n, int status) {
+
+    if (n == 0)
+        return 0;
+
+    return (list[n - 1].status == status)
+        + countStatus(list, n - 1, status);
+}
+
+// ---------- File Handling ----------
+
+void writeRecord(ofstream& out, const Request& r) {
+
+    out << r.id << '|'
+        << r.category << '|'
+        << r.priority << '|'
+        << r.status << '|'
+        << r.staff << '|'
+        << r.location << '|'
+        << r.description << '|'
+        << r.requester.name << '|'
+        << r.requester.contact << endl;
+}
+
+bool save(const Request* list, int count) {
+
+    ofstream out(DATA_FILE.c_str());
+
+    if (!out) {
+        cout << "ERROR: Could not save data." << endl;
+        return false;
+    }
+
+    for (int i = 0; i < count; i++) {
+        writeRecord(out, list[i]);
+    }
+
+    if (!out) {
+        cout << "ERROR: Problem writing data." << endl;
+        return false;
+    }
+
+    return true;
+}
+
+bool toInt(const string& s, int& value) {
+
+    stringstream ss(s);
+    char extra;
+
+    return (ss >> value) && !(ss >> extra);
+}
+
+bool parseRecord(const string& line, Request& r) {
+
+    stringstream ss(line);
+    string part[9];
+
+    for (int i = 0; i < 9; i++) {
+
+        if (!getline(ss, part[i], '|'))
+            return false;
+    }
+
+    string extra;
+
+    if (getline(ss, extra, '|'))
+        return false;
+
+    if (!toInt(part[0], r.id) ||
+        !toInt(part[1], r.category) ||
+        !toInt(part[2], r.priority) ||
+        !toInt(part[3], r.status) ||
+        !toInt(part[4], r.staff)) {
+
+        return false;
+    }
+
+    r.location = part[5];
+    r.description = part[6];
+    r.requester.name = part[7];
+    r.requester.contact = part[8];
+
+    return r.id > 0 &&
+        r.category >= 0 && r.category < CATS&&
+        r.priority >= 1 && r.priority <= 3 &&
+        r.status >= 0 && r.status < STATS&&
+        r.staff >= -1 && r.staff < STAFF;
+}
+
+void load(Request* list, int& count, int capacity) {
+
+    ifstream in(DATA_FILE.c_str());
+
+    if (!in) {
+        cout << "No saved file found. Starting fresh." << endl;
+        return;
+    }
+
+    string line;
+    Request r;
+
+    while (count < capacity && getline(in, line)) {
+
+        if (parseRecord(line, r) &&
+            search(list, count, r.id) == -1) {
+
+            list[count++] = r;
+
+        }
+        else {
+
+            ofstream bad("rejected.txt", ios::app);
+
+            if (bad)
+                bad << line << endl;
+
+            cout << "Invalid or duplicate record rejected." << endl;;
+        }
+    }
+
+    cout << count << " record(s) loaded." << endl;
+
+    if (count == capacity && !in.eof()) {
+        cout << "Warning: Storage capacity reached. "
+            << "Some records may not have been loaded." << endl;
+    }
+}
+
+int countLines() {
+
+    ifstream in(DATA_FILE.c_str());
+
+    string line;
+    int n = 0;
+
+    while (getline(in, line))
+        n++;
+
+    return n;
+}
+
+// ---------- Add Request ----------
+
+void addRequest(Request* list, int& count, int capacity) {
+
+    if (count >= capacity) {
+
+        cout << "Storage is full."<<endl;
+        return;
+    }
+
+    Request r;
+
+    while (true) {
+
+        r.id = readInt("Enter New ID (1-99999): ", 1, 99999);
+
+        if (search(list, count, r.id) == -1)
+            break;
+
+        cout << "This ID already exists." << endl;
+    }
+
+    cout << "Select Category:" << endl;
+
+    for (int i = 0; i < CATS; i++) {
+        cout << i + 1 << ". "
+            << CATEGORY[i] << endl;
+    }
+
+    r.category = readInt("Category: ", 1, CATS) - 1;
+
+    r.requester.name = readText("Your Name: ");
+
+    r.requester.contact = readText("Contact: ");
+
+    r.location = readText("Location/Room: ");
+
+    r.description = readText("Problem Description: ");
+
+    // Automatic Priority Assignment
+
+    if (r.category == 3) {
+
+        r.priority = 3;
+
+    }
+    else {
+
+        string d = lower(r.description);
+
+        if (d.find("fire") != string::npos ||
+            d.find("smoke") != string::npos ||
+            d.find("injur") != string::npos) {
+
+            r.priority = 3;
+
+        }
+        else {
+
+            r.priority = readInt(
+                "Priority (1 Low, 2 Medium, 3 High): ",
+                1, 3
+            );
+        }
+    }
+
+    r.status = 0;
+    r.staff = -1;
+
+    list[count] = r;
+    count++;
+
+    if (save(list, count))
+        cout << "Request successfully saved." << endl;
+
+    cout << "Priority: "
+        << priorityName(r.priority) << endl;
+}
+
+// ---------- Pick Request ----------
+
+Request* pick(Request* list, int count) {
+
+    int id = readInt("Enter Request ID: ", 1, 99999);
+
+    int i = search(list, count, id);
+
+    if (i == -1) {
+
+        cout << "Request ID not found." << endl;
+        return NULL;
+    }
+
+    return &list[i];
+}
+
+// ---------- Update Request ----------
+
+void updateRequest(Request& r) {
+
+    if (r.status == 2) {
+
+        cout << "Closed requests cannot be updated." << endl;
+        return;
+    }
+
+    r.location = readText("Enter New Location: ");
+
+    r.description = readText("Enter New Description: ");
+
+    r.priority = readInt(
+        "New Priority (1 Low, 2 Medium, 3 High): ",
+        1, 3
+    );
+
+    cout << "Request updated successfully." << endl;
+}
+
+// ---------- Staff Management ----------
+
+bool isBusy(const Request* list, int count, int staff) {
+
+    for (int i = 0; i < count; i++) {
+
+        if (list[i].staff == staff &&
+            list[i].status == 1) {
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void assignStaff(const Request* list, int count,
+    Request& r) {
+
+    if (r.status != 0) {
+
+        cout << "Only open requests can be assigned." << endl;
+        return;
+    }
+
+    cout << "\nAvailable Staff Members:\n";
+
+    for (int i = 0; i < STAFF; i++) {
+
+        cout << i + 1 << ". "
+            << STAFF_NAME[i];
+
+        if (isBusy(list, count, i))
+            cout << " [BUSY]" << endl;
+        else
+            cout << " [AVAILABLE]" << endl;
+    }
+
+    int s = readInt("Select Staff Number: ", 1, STAFF) - 1;
+
+    if (isBusy(list, count, s)) {
+
+        cout << "This staff member is unavailable." << endl;
+        return;
+    }
+
+    r.staff = s;
+    r.status = 1;
+
+    cout << "Staff assigned successfully.";
+}
+
+// ---------- Close Request ----------
+
+void closeRequest(Request& r) {
+
+    if (r.status == 2) {
+
+        cout << "Request is already closed." << endl;
+
+    }
+    else if (r.status == 0) {
+
+        cout << "Assign staff before closing." << endl;
+
+    }
+    else {
+
+        r.status = 2;
+
+        cout << "Request closed successfully." << endl;
+    }
+}
+
+// ---------- Summary Report ----------
+
+void writeSummary(ostream& out,
+    const Request* list,
+    int count) {
+
+    int table[CATS][STATS] = { 0 };
+
+    for (int i = 0; i < count; i++) {
+
+        table[list[i].category][list[i].status]++;
+    }
+
+    out << "===== SUMMARY REPORT =====" << endl;
+
+    out << "Category  Open  Progress  Closed" << endl;
+
+
+    for (int c = 0; c < CATS; c++) {
+
+        out << CATEGORY[c] << " : ";
+
+        for (int s = 0; s < STATS; s++) {
+
+            cout << table[c][s] << "    ";
+        }
+
+        cout << endl;
+    }
+
+    int closed = countStatus(list, count, 2);
+
+    cout << "Total Requests: " << count << endl;
+
+    cout << "Pending Requests: " << count - closed << endl;
+
+    cout << "Closed Requests: " << closed << endl;
+
+    if (count > 0) {
+
+        cout << "Completion Rate: " << closed * 100.0 / count << "%" << endl;
+    }
+    else {
+
+        out << "Completion Rate: 0%\n";
+    }
+}
+
+// ---------- Main Function ----------
+
+int main() {
+
+    int stored = countLines();
+
+    int minimum = (stored > 0) ? stored : 1;
+
+    if (minimum > MAX_CAP) {
+
+        cout << "Too many records in data file.\n";
+        return 1;
+    }
+
+    // Compatible input prompt without to_string()
+
+    stringstream prompt;
+
+    prompt << "Maximum records for this session ("
+        << minimum << "-1000): ";
+
+    int capacity = readInt(
+        prompt.str(), minimum, MAX_CAP
+    );
+
+    // Dynamic Memory Allocation
+
+    Request* list = new Request[capacity];
+
+    int count = 0;
+    int choice;
+
+    load(list, count, capacity);
+
+    // Main Menu Loop
+
+    do {
+
+        showMenu();
+
+        choice = readChoice();
+
+        switch (choice) {
+
+        case 1:
+
+            addRequest(list, count, capacity);
+            break;
+
+        case 2:
+
+            if (count == 0) {
+
+                cout << "No records available." << endl;
+
+            }
+            else {
+
+                for (int i = 0; i < count; i++) {
+                    cout<<"list[i]";
+                }
+            }
+
+            break;
+
+        case 3:
+
+            if (readInt(
+                "Search by 1) ID  2) Keyword: ",
+                1, 2
+            ) == 1) {
+
+                Request* p = pick(list, count);
+
+                if (p != NULL)
+                    display(*p);
+
+            }
+            else {
+
+                search(list, count,
+                    readText("Enter Keyword: "));
+            }
+
+            break;
+
+        case 4:
+        case 5:
+        case 6: {
+
+            Request* p = pick(list, count);
+
+            if (p != NULL) {
+
+                if (choice == 4)
+                    updateRequest(*p);
+
+                else if (choice == 5)
+                    assignStaff(list, count, *p);
+
+                else
+                    closeRequest(*p);
+
+                save(list, count);
+            }
+
+            break;
+        }
+
+        case 7: {
+
+            writeSummary(cout, list, count);
+
+            ofstream report("report.txt");
+
+            if (report) {
+
+                writeSummary(report, list, count);
+
+                cout << "Report saved successfully." << endl;
+
+            }
+            else {
+
+                cout << "Could not create report file." << endl;
+            }
+
+            break;
+        }
+
+        case 0:
+
+            cout << "Saving data and exiting..." << endl;
+            break;
+        }
+
+    } while (choice != 0);
+
+    // Save before exit
+
+    save(list, count);
+
+    // Free Dynamic Memory
+
+    delete[] list;
+
+    list = NULL;
+
+    cout << "Thank you for using Smart Campus System." << endl;
+
+    return 0;
+}
